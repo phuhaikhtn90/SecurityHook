@@ -1,16 +1,37 @@
 # SecurityHook
 
-Kiểm tra mật khẩu, cookie và token trong bản nháp trước khi gửi. SecurityHook quét văn bản trên máy bằng `guard.py`. Công cụ không ghi bản nháp, bot token hoặc kết quả quét ra tệp. Cảnh báo chỉ nêu loại dữ liệu phát hiện.
+SecurityHook quét mật khẩu, cookie và token ngay khi bạn bấm **Send** trong Slack. Tin nhắn thông thường được Slack gửi dưới tài khoản của bạn. Khi phát hiện dữ liệu nhạy cảm, tiện ích chặn thao tác gửi, giữ bản nháp và chỉ hiện loại thông tin phát hiện. Việc quét diễn ra trên máy.
 
 ## Chọn cách dùng
 
 | Bạn muốn làm gì? | Dùng cách nào? | Khi nào văn bản được quét? |
 | --- | --- | --- |
-| Gửi tin nhắn Slack bằng bot | **Gửi Slack** trong `compose.py` | Trước khi cửa sổ soạn tin gọi Slack API |
+| Chặn tin nhắn nhạy cảm trong app Slack trên Mac | SecurityHook chạy nền trong `macos/` | Khi bạn bấm nút **Send now** của Slack |
+| Chặn tin nhắn nhạy cảm trong Slack Web | Tiện ích Chrome trong `slack-extension/` | Khi bạn bấm nút **Send** của Slack |
 | Tự động kiểm tra prompt trong Codex desktop hoặc CLI | Hook `UserPromptSubmit` | Sau khi Codex cục bộ nhận prompt, trước khi model xử lý |
 | Che dữ liệu trước khi dán vào Codex, ChatGPT Web hoặc Work | **Sao chép văn bản đã quét** trong `compose.py` | Trước khi bạn dán nội dung vào ứng dụng |
 
-## Mở cửa sổ soạn tin
+## Bật tiện ích trong app Slack trên Mac
+
+1. Từ thư mục dự án, chạy `bash macos/build.sh` bằng Xcode Command Line Tools và Python 3. Sau khi kiểm thử bộ quét, lệnh in ra đường dẫn ứng dụng đã ký cục bộ tại `macos/.build/SecurityHook.app`.
+2. Mở ứng dụng. Trong biểu tượng chiếc khiên trên thanh menu, chọn **Cấp quyền Accessibility…**. Bật **SecurityHook** trong **System Settings → Privacy & Security → Accessibility**. Quyền này cho phép ứng dụng đọc ô soạn tin và chặn lần bấm nút Send khi cần. Nếu menu chưa cập nhật, thoát và mở lại SecurityHook.
+3. Mở Slack desktop và kiểm tra menu chiếc khiên báo **Đang theo dõi nút Send của Slack**. Trong DM với chính bạn, thử bấm nút **Send now** với `password=DEMO_ONLY_123`. Xác nhận cảnh báo hiện lên, bản nháp vẫn còn và lịch sử chat không có tin đó. Đổi thành `password=[REDACTED]`, bấm lại và kiểm tra tin được gửi. Lặp lại với kênh hoặc thread thử trước khi dùng trong hội thoại thật.
+
+Phiên bản macOS chỉ quét văn bản Slack cung cấp qua Accessibility khi bấm chuột hoặc trackpad vào nút **Send now** trong giao diện tiếng Anh. Phím tắt gửi, gửi theo lịch, đích của liên kết có nhãn và nội dung tệp đính kèm nằm ngoài phạm vi. Nếu nhận diện được nút gửi mà không đọc được bản nháp, SecurityHook cho thao tác đi tiếp và ghi trạng thái trong menu chiếc khiên. Hãy thử lại bằng dữ liệu giả nếu Slack cập nhật giao diện. Bản nháp được xử lý trong bộ nhớ và nội dung không được ghi log hoặc gửi ra ngoài.
+
+[Quản lý quyền Accessibility trên macOS](https://support.apple.com/guide/mac-help/mh43185/mac)
+
+## Bật tiện ích trong Slack Web
+
+1. Trong Chrome, mở `chrome://extensions`, bật **Developer mode**, bấm **Load unpacked** và chọn thư mục `slack-extension` trong dự án.
+2. Mở hoặc tải lại [Slack Web](https://app.slack.com/). Soạn và bấm **Send** trong kênh, DM hoặc thread như bình thường.
+3. Để thử, dùng tin nhắn riêng cho chính bạn. Bấm **Send** với `password=DEMO_ONLY_123` và kiểm tra rằng cảnh báo xuất hiện, bản nháp vẫn còn và lịch sử chat không có tin đó. Đổi thành `password=[REDACTED]` rồi bấm **Send** để kiểm tra luồng gửi bình thường.
+
+Tiện ích Chrome áp dụng cho **nút Send trong Slack Web**. Phím tắt gửi trực tiếp từ ô soạn tin, gửi theo lịch và nội dung bên trong tệp đính kèm nằm ngoài phạm vi. Tiện ích dựa vào cấu trúc giao diện của Slack Web, nên hãy chạy lại bước thử bằng dữ liệu giả nếu Slack cập nhật ô soạn tin.
+
+[Cài tiện ích Chrome từ thư mục](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)
+
+## Che văn bản trước khi dán vào Codex hoặc ChatGPT
 
 Giải nén gói vào một thư mục cố định. Mở Terminal tại thư mục `secret-guard`. Cửa sổ soạn tin cần Python 3.9 trở lên có Tk.
 
@@ -21,18 +42,7 @@ python3 compose.py
 
 Lệnh đầu mở cửa sổ thử Tk. Đóng cửa sổ thử rồi chạy lệnh thứ hai. Để kiểm tra nhanh, nhập `password=DEMO_ONLY_123` và bấm **Kiểm tra**. Bạn sẽ thấy cảnh báo **Mật khẩu / token có nhãn**.
 
-Để lấy bản đã che, bấm **Sao chép văn bản đã quét**. Công cụ đưa `password=[REDACTED]` vào clipboard. Rà lại nội dung trước khi dán vào Slack, Codex hoặc ChatGPT. Hai nút này hoạt động mà không cần điền thông tin Slack.
-
-## Gửi tin nhắn Slack
-
-1. Tạo bot tại [Slack Apps](https://api.slack.com/apps). Thêm quyền **Bot Token Scopes → chat:write**, cài app vào workspace và mời bot vào kênh thử.
-2. Trong cửa sổ soạn tin, điền ID kênh và bot token bắt đầu bằng `xoxb-`. Token được dùng trong phiên đang mở. Tin nhắn hiển thị dưới tên bot.
-3. Nhập văn bản và bấm **Gửi Slack**. Nếu nội dung khớp mẫu nhạy cảm, **Không** sẽ hủy gửi và giữ bản nháp. **Có** sẽ gửi bản gốc. Nội dung không khớp mẫu được gửi ngay khi bấm nút.
-4. Để thử cửa sổ xác nhận mà không đăng tin, dùng `password=DEMO_ONLY_123` và chọn **Không**. Muốn gửi bản đã che, hãy sao chép bản đã quét và dán lại vào ô soạn tin. Kiểm tra nội dung trước khi gửi.
-
-SecurityHook chỉ kiểm tra văn bản gửi từ cửa sổ này. Nút **Send** trong Slack, tin nhắn đã gửi và tệp đính kèm nằm ngoài phạm vi. Slack Enterprise+ có DLP riêng để kiểm tra nội dung đã gửi theo chính sách của tổ chức.
-
-[Slack chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/) · [Slack DLP](https://slack.com/help/articles/12914005852819-Slack-data-loss-prevention)
+Để lấy bản đã che, bấm **Sao chép văn bản đã quét**. Công cụ đưa `password=[REDACTED]` vào clipboard. Rà lại nội dung trước khi dán vào Codex hoặc ChatGPT.
 
 ## Bật hook trong Codex
 

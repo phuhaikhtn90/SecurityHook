@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "SecurityHook for Slack",
+  "version": "1.0.0",
+  "description": "Block messages with detected credentials when you use Send in Slack Web.",
+  "content_scripts": [
+    {
+      "matches": ["https://app.slack.com/*"],
+      "js": ["scan.js", "slack.js"],
+      "css": ["slack.css"],
+      "run_at": "document_start"
+    }
+  ]
+}
