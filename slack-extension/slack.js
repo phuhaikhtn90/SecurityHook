@@ -35,7 +35,7 @@
     const element = document.createElement("div");
     element.className = "securityhook-slack-warning";
     element.setAttribute("role", "alert");
-    element.textContent = `SecurityHook đã chặn gửi vì phát hiện ${kinds.join(", ")}. Hãy che hoặc xóa giá trị nhạy cảm rồi gửi lại.`;
+    element.textContent = `SecurityHook blocked this message after detecting ${kinds.join(", ")}. Redact or remove sensitive values before sending again.`;
     document.body.append(element);
 
     const observer = new MutationObserver(() => {

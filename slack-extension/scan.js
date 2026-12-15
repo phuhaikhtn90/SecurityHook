@@ -1,20 +1,38 @@
-// Mirrors the credential categories in secret-guard/guard.py.
-const findSensitiveKinds = (() => {
-  const rules = [
-    ["Khóa riêng", /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/g],
-    ["Cookie", /\b(?:set-cookie|cookie)\s*:\s*(?<value>[^\r\n]+)|(?:^|\s)(?:--cookie|-b)(?:=|[ \t]+)(?<curl>"[^"\r\n]+"|'[^'\r\n]+')/gi],
-    ["Token Bearer", /\bBearer[ \t]+(?<value>[A-Za-z0-9_~+./=-]{8,})/gi],
-    ["Mật khẩu / token có nhãn", /(?<![\p{L}\p{N}_-])(?:[\p{L}\p{N}_-]+[_-])?(?:password|passwd|pwd|passphrase|api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|session[_-]?(?:id|token|cookie))["']?[ \t]*(?:=|:)[ \t]*(?<value>"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;'"<>{}\[\x60]+)/giu],
-    ["Token theo định dạng", /(?<![\p{L}\p{N}_-])(?:xox[baprs]-[A-Za-z0-9-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)(?![\p{L}\p{N}_-])/gu],
-    ["Mật khẩu trong URL", /(?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,31}:\/\/[^/\s:@]+:(?<value>[^/\s@]+)@/gi],
-  ];
+const sensitiveRules = securityHookRuleCatalog.rules.map((rule) => ({
+  ...rule,
+  pattern: new RegExp(rule.expression, "gu" + rule.flags),
+}));
 
-  return (parts) => rules.filter(([, pattern]) => parts.some((part) => {
-    for (const match of part.matchAll(pattern)) {
-      const value = (match.groups?.value ?? match.groups?.curl ?? match[0])
+function passesCardChecksum(value) {
+  const digits = value.replace(/[ -]/g, "");
+  if (!/^[0-9]{13,19}$/.test(digits) || new Set(digits).size === 1) return false;
+
+  let total = 0;
+  for (let offset = 0; offset < digits.length; offset++) {
+    const digit = Number(digits[digits.length - 1 - offset]);
+    const weighted = digit * (offset % 2 === 0 ? 1 : 2);
+    total += weighted > 9 ? weighted - 9 : weighted;
+  }
+  return total % 10 === 0;
+}
+
+function matchingSensitiveRules(parts) {
+  return sensitiveRules.filter((rule) => parts.some((part) => {
+    for (const match of part.matchAll(rule.pattern)) {
+      const group = rule.groups.find((name) => match.groups[name] !== undefined);
+      const value = (group === undefined ? match[0] : match.groups[group])
         .trim().replace(/^["']+|["']+$/g, "").trim();
-      if (value && value !== "[REDACTED]") return true;
+      if (!value || value === securityHookRuleCatalog.mask) continue;
+      if (rule.validator === "luhn" && !passesCardChecksum(value)) continue;
+      return true;
     }
     return false;
-  })).map(([label]) => label);
-})();
+  }));
+}
+
+function findSensitiveKinds(parts) {
+  if (!securityHookSlackPolicy.enabled) return [];
+  return matchingSensitiveRules(parts)
+    .filter(({ id }) => securityHookSlackPolicy.rules[id]?.slack !== false)
+    .map(({ id, label }) => securityHookSlackPolicy.rules[id]?.label ?? label);
+}

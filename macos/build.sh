@@ -6,26 +6,10 @@ build="$PWD/.build"
 app="$build/SecurityHook.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :SecurityHookPolicyPath string $(cd ../secret-guard && pwd)/policy.json" "$app/Contents/Info.plist"
 
-python3 -B - <<'PY' > "$app/Contents/Resources/rules.json"
-import re
-import sys
-import json
-
-sys.path.insert(0, "../secret-guard")
-from guard import RULES, MASK
-
-json.dump({"mask": MASK, "rules": [
-    {
-        "label": label,
-        "expression": pattern.pattern.replace(r"\Z", r"\z").replace("(?P<", "(?<"),
-        "ignoreCase": bool(pattern.flags & re.IGNORECASE),
-        "dotAll": bool(pattern.flags & re.DOTALL),
-        "captureGroups": list(pattern.groupindex.values()),
-    }
-    for label, pattern in RULES
-]}, sys.stdout, ensure_ascii=False)
-PY
+python3 -B ../secret-guard/check_rules.py
+cp ../secret-guard/rules.json "$app/Contents/Resources/rules.json"
 
 xcrun swiftc -O -module-cache-path "$build/module-cache" ./*.swift \
     -o "$app/Contents/MacOS/SecurityHook"

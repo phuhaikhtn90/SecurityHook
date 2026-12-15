@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>SecurityHook · Protection policy</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="top"><div class="shell top-inner"><div class="brand"><span class="mark" aria-hidden="true">◈</span>SecurityHook</div><span class="local">Local · JSON</span></div></header>
+  <main class="shell">
+    <div class="title-row">
+      <div><h1>Protection policy</h1><p class="muted">Choose which types of data to block in each app.</p></div>
+      <button id="save" class="primary" type="button" disabled>Save changes</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div class="channels" id="channels" aria-label="App protection status"></div>
+    <section class="catalog" aria-labelledby="catalog-title">
+      <div class="catalog-top">
+        <div><h2 id="catalog-title">Detection rules</h2><p id="count" class="muted"></p></div>
+        <div class="filters">
+          <input id="search" type="search" placeholder="Search rules…" aria-label="Search rules">
+          <select id="category" aria-label="Rule category">
+            <option value="">All categories</option><option value="secret">Credentials</option><option value="personal">Personal data</option><option value="financial">Financial data</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Data type</th><th scope="col">Slack</th><th scope="col">Codex</th></tr></thead><tbody id="rules"></tbody></table></div>
+      <p id="empty" class="empty" hidden>No matching rules.</p>
+    </section>
+  </main>
+</body>
+</html>

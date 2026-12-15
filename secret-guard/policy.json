@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "channels": {
+    "slack": true,
+    "codex": true
+  },
+  "rules": {}
+}

@@ -2,17 +2,25 @@ import AppKit
 import ApplicationServices
 
 private final class SecurityHookApp: NSObject, NSApplicationDelegate {
-    private static let slackBundleID = "com.tinyspeck.slackmacgap"
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let status = NSMenuItem(title: "Đang khởi động", action: nil, keyEquivalent: "")
+    private let status = NSMenuItem(title: "Starting", action: nil, keyEquivalent: "")
     private let permission = NSMenuItem(
-        title: "Cấp quyền Accessibility…", action: #selector(requestAccessibility), keyEquivalent: ""
+        title: "Grant Accessibility access…", action: #selector(requestAccessibility), keyEquivalent: ""
     )
-    private var clickGuard: SlackClickGuard?
+    private var guards: [ProtectedApp: SendGuard] = [:]
+    private var appStatuses: [ProtectedApp: NSMenuItem] = [:]
     private var timer: Timer?
+    private var activationObserver: NSObjectProtocol?
     private var warning: NSPanel?
     private var dismissWarning: DispatchWorkItem?
     private let scanner: CredentialScanner
+    private let attachmentStatus = NSMenuItem(title: "Slack attachments · Endpoint Security development build", action: nil, keyEquivalent: "")
+    private let attachmentLabel = NSTextField(wrappingLabelWithString: "Slack attachments · Endpoint Security development build")
+    private var attachmentWindow: NSWindow?
+    private lazy var endpointExtension = EndpointExtension { [weak self] message in
+        self?.attachmentStatus.title = message
+        self?.attachmentLabel.stringValue = message
+    }
 
     init(scanner: CredentialScanner) {
         self.scanner = scanner
@@ -22,30 +30,60 @@ private final class SecurityHookApp: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let button = statusItem.button
         button?.image = NSImage(systemSymbolName: "shield", accessibilityDescription: "SecurityHook")
-        button?.toolTip = "SecurityHook cho Slack"
+        button?.toolTip = "SecurityHook for Slack and ChatGPT"
         let menu = NSMenu()
         menu.addItem(status)
+        for app in ProtectedApp.allCases {
+            let item = NSMenuItem(title: app.name, action: nil, keyEquivalent: "")
+            appStatuses[app] = item
+            menu.addItem(item)
+            guards[app] = SendGuard(app: app, scanner: scanner, report: { [weak self] message in
+                self?.appStatuses[app]?.title = "\(app.name) · \(message)"
+            }, warn: { [weak self] message, location in
+                self?.showWarning(message, at: location)
+            })
+        }
         permission.target = self
         menu.addItem(permission)
+        if EndpointExtension.isEmbedded {
+            menu.addItem(.separator())
+            menu.addItem(attachmentStatus)
+            let settings = NSMenuItem(title: "Slack attachment scanning…", action: #selector(showAttachmentSettings), keyEquivalent: "")
+            settings.target = self
+            menu.addItem(settings)
+            let activate = NSMenuItem(title: "Enable Slack attachment scanning…", action: #selector(activateAttachments), keyEquivalent: "")
+            let deactivate = NSMenuItem(title: "Disable Slack attachment scanning…", action: #selector(deactivateAttachments), keyEquivalent: "")
+            for item in [activate, deactivate] {
+                item.target = self
+                menu.addItem(item)
+            }
+        }
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Thoát SecurityHook", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit SecurityHook", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menu.addItem(quit)
         statusItem.menu = menu
-        clickGuard = SlackClickGuard(scanner: scanner, report: { [weak self] message in
-            self?.status.title = message
-        }, warn: { [weak self] kinds, location in
-            self?.showWarning(kinds, at: location)
-        })
         updateConnection()
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.updateConnection() }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.updateConnection()
         }
+        if EndpointExtension.isEmbedded {
+            showAttachmentSettings()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if EndpointExtension.isEmbedded { showAttachmentSettings() }
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
-        clickGuard?.disconnect()
+        if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
+        guards.values.forEach { $0.disconnect() }
     }
 
     @objc private func requestAccessibility() {
@@ -54,28 +92,68 @@ private final class SecurityHookApp: NSObject, NSApplicationDelegate {
         updateConnection()
     }
 
+    @objc private func activateAttachments() { endpointExtension.activate() }
+
+    @objc private func deactivateAttachments() { endpointExtension.deactivate() }
+
+    @objc private func showAttachmentSettings() {
+        if attachmentWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 440, height: 160),
+                styleMask: [.titled, .closable], backing: .buffered, defer: false
+            )
+            window.title = "SecurityHook — Slack attachment scanning"
+            window.isReleasedWhenClosed = false
+            let enable = NSButton(title: "Enable Slack attachment scanning…", target: self, action: #selector(activateAttachments))
+            let disable = NSButton(title: "Disable Slack attachment scanning…", target: self, action: #selector(deactivateAttachments))
+            let buttons = NSStackView(views: [enable, disable])
+            buttons.spacing = 10
+            let stack = NSStackView(views: [attachmentLabel, buttons])
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 16
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            if let content = window.contentView {
+                content.addSubview(stack)
+                NSLayoutConstraint.activate([
+                    stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+                    stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+                    stack.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+                ])
+            }
+            window.center()
+            attachmentWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        attachmentWindow?.makeKeyAndOrderFront(nil)
+    }
+
     private func updateConnection() {
         let trusted = AXIsProcessTrusted()
         permission.isHidden = trusted
-        guard trusted else {
-            clickGuard?.disconnect()
-            status.title = "Chưa hoạt động · Cần quyền Accessibility"
-            return
+        status.title = trusted ? "Local scanning · \(scanner.ruleCount) rules" : "Inactive · Accessibility access required"
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        for app in ProtectedApp.allCases {
+            guard trusted else {
+                guards[app]?.disconnect()
+                appStatuses[app]?.title = app.name
+                continue
+            }
+            let running = app.bundleIDs.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
+            let target = running.first { $0.processIdentifier == frontmost?.processIdentifier } ?? running.first
+            if let target {
+                guards[app]?.connect(to: target.processIdentifier)
+            } else {
+                guards[app]?.disconnect()
+                appStatuses[app]?.title = "\(app.name) · Waiting for the app to open"
+            }
         }
-        guard let slack = NSRunningApplication.runningApplications(withBundleIdentifier: Self.slackBundleID).first else {
-            clickGuard?.disconnect()
-            status.title = "Đang chờ Slack desktop"
-            return
-        }
-        clickGuard?.connect(to: slack.processIdentifier)
     }
 
-    private func showWarning(_ kinds: [String], at quartzPoint: CGPoint) {
+    private func showWarning(_ message: String, at quartzPoint: CGPoint) {
         dismissWarning?.cancel()
         warning?.orderOut(nil)
 
-        let message = "SecurityHook đã chặn gửi vì phát hiện "
-            + kinds.joined(separator: ", ") + ". Hãy che hoặc xóa giá trị nhạy cảm rồi bấm Send lại."
         let label = NSTextField(wrappingLabelWithString: message)
         label.textColor = .labelColor
         label.font = .systemFont(ofSize: 14, weight: .medium)
@@ -117,15 +195,19 @@ private func selfTest(_ scanner: CredentialScanner) -> Bool {
         ("Hẹn gặp cả nhóm lúc 10 giờ.", []),
         ("password=[REDACTED]", []),
         ("Cookie: [REDACTED]", []),
-        ("password=DEMO_ONLY_123", ["Mật khẩu / token có nhãn"]),
-        ("access_token=\"demo sample\"", ["Mật khẩu / token có nhãn"]),
+        ("password=DEMO_ONLY_123", ["Labeled password or token"]),
+        ("password=`DEMO_ONLY_123`", ["Labeled password or token"]),
+        ("Đây là pass của tôi\npassword=`DEMO_ONLY_123`", ["Labeled password or token"]),
+        ("Đây là pass của tôi\npassword=DEMO_ONLY_123", ["Labeled password or token"]),
+        ("password=`[REDACTED]`", []),
+        ("access_token=\"demo sample\"", ["Labeled password or token"]),
         ("curl -b 'session=demo'", ["Cookie"]),
-        ("Authorization: Bearer SampleOnlyValue01", ["Token Bearer"]),
-        ("xoxb-DEMO-1234567890", ["Token theo định dạng"]),
-        ("-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n-----END OPENSSH PRIVATE KEY-----", ["Khóa riêng"]),
-        ("https://demo:DEMO_ONLY@example.invalid/", ["Mật khẩu trong URL"]),
-        ("Token: ghp_ABCDEFGHIJabcdefghij\nCookie: session=test", ["Cookie", "Token theo định dạng"]),
-        ("password=demo\n" + String(repeating: "Đ", count: 40_000), ["Mật khẩu / token có nhãn"]),
+        ("Authorization: Bearer SampleOnlyValue01", ["Bearer token"]),
+        ("xoxb-DEMO-1234567890", ["Token with a known format"]),
+        ("-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n-----END OPENSSH PRIVATE KEY-----", ["Private key"]),
+        ("https://demo:DEMO_ONLY@example.invalid/", ["Password in a URL"]),
+        ("Token: ghp_ABCDEFGHIJabcdefghij\nCookie: session=test", ["Cookie", "Token with a known format"]),
+        ("password=demo\n" + String(repeating: "Đ", count: 40_000), ["Labeled password or token"]),
     ]
     for (index, sample) in cases.enumerated() {
         guard scanner.findings(in: sample.0) == sample.1 else {
@@ -143,7 +225,7 @@ do {
     }
     let scanner = try CredentialScanner(url: rulesURL)
     if CommandLine.arguments.dropFirst() == ["--self-test"] {
-        exit(selfTest(scanner) ? 0 : 1)
+        exit(scanner.checkCatalogExamples() && selfTest(scanner) ? 0 : 1)
     }
     let app = NSApplication.shared
     let delegate = SecurityHookApp(scanner: scanner)
@@ -151,6 +233,6 @@ do {
     app.delegate = delegate
     withExtendedLifetime(delegate) { app.run() }
 } catch {
-    FileHandle.standardError.write(Data("SecurityHook không tải được bộ quy tắc quét.\n".utf8))
+    FileHandle.standardError.write(Data("SecurityHook could not load the detection rules.\n".utf8))
     exit(1)
 }

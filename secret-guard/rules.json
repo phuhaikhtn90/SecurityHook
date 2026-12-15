@@ -1,0 +1,514 @@
+{
+  "version": 1,
+  "mask": "[REDACTED]",
+  "rules": [
+    {
+      "id": "private-key",
+      "label": "Private key",
+      "category": "secret",
+      "expression": "-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----(?:(?!-----END ).)*(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----|(?![\\s\\S]))",
+      "flags": "s",
+      "groups": [],
+      "examples": {
+        "match": [
+          "-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n-----END OPENSSH PRIVATE KEY-----"
+        ],
+        "ignore": [
+          "-----BEGIN CERTIFICATE-----"
+        ]
+      }
+    },
+    {
+      "id": "cookie",
+      "label": "Cookie",
+      "category": "secret",
+      "expression": "\\b(?:set-cookie|cookie)\\s*:\\s*(?<value>[^\\r\\n]+)|(?:^|[\\s])(?:--cookie|-b)(?:=|[ \\t]+)(?<curl>\"[^\"\\r\\n]+\"|'[^'\\r\\n]+')",
+      "flags": "i",
+      "groups": [
+        "value",
+        "curl"
+      ],
+      "examples": {
+        "match": [
+          "Cookie: session=demo",
+          "curl -b 'session=demo'"
+        ],
+        "ignore": [
+          "Cookie: [REDACTED]",
+          "Use cookies"
+        ]
+      }
+    },
+    {
+      "id": "bearer-token",
+      "label": "Bearer token",
+      "category": "secret",
+      "expression": "\\bBearer[ \\t]+(?<value>[A-Za-z0-9_~+./=-]{8,})",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "examples": {
+        "match": [
+          "Authorization: Bearer SampleOnlyValue01"
+        ],
+        "ignore": [
+          "Bearer [REDACTED]"
+        ]
+      }
+    },
+    {
+      "id": "labeled-secret",
+      "label": "Labeled password or token",
+      "category": "secret",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:[\\p{L}\\p{N}_-]+[_-])?(?:password|passwd|pwd|passphrase|mật[ _-]*khẩu|mat[ _-]*khau|api[_-]?key|client[_-]?secret|private[_-]?token|auth[_-]?token|access[_-]?token|refresh[_-]?token|session[_-]?(?:id|token|cookie))[\"']?[ \\t]*(?:=|:)[ \\t]*(?:`(?<inline>[^`\\r\\n]+)`|(?<value>\"(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])*\"|'(?:\\\\[^\\r\\n]|[^'\\\\\\r\\n])*'|[^\\s,;'\"<>{}\\[\\x60]+))",
+      "flags": "i",
+      "groups": [
+        "inline",
+        "value"
+      ],
+      "examples": {
+        "match": [
+          "password=DEMO_ONLY_123",
+          "Đây là pass của tôi\npassword=`DEMO_ONLY_123`",
+          "api_key=\"synthetic value\"",
+          "Mật khẩu: MẪU_GIẢ_01"
+        ],
+        "ignore": [
+          "password=`[REDACTED]`",
+          "password=[REDACTED]"
+        ]
+      }
+    },
+    {
+      "id": "known-token",
+      "label": "Token with a known format",
+      "category": "secret",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:xox[baprs]-[A-Za-z0-9-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)(?![\\p{L}\\p{N}_-])",
+      "flags": "",
+      "groups": [],
+      "examples": {
+        "match": [
+          "Token: ghp_ABCDEFGHIJabcdefghij",
+          "xoxb-DEMO-1234567890",
+          "eyJdemo.eyJdemo.signature"
+        ],
+        "ignore": [
+          "tok=ghp_short"
+        ]
+      }
+    },
+    {
+      "id": "url-password",
+      "label": "Password in a URL",
+      "category": "secret",
+      "expression": "(?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,31}://[^/\\s:@]+:(?<value>[^/\\s@]+)@",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "examples": {
+        "match": [
+          "postgresql://demo:fixture@example.invalid/db"
+        ],
+        "ignore": [
+          "https://example.invalid/path"
+        ]
+      }
+    },
+    {
+      "id": "aws-access-key-id",
+      "label": "AWS access key ID",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:(?:AKIA|ASIA)[A-Z0-9]{16})(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "AKIADEMO123456789012"
+        ],
+        "ignore": [
+          "AKIA-DEMO"
+        ]
+      }
+    },
+    {
+      "id": "google-api-key",
+      "label": "Google API key",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "AIzaA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1Z"
+        ],
+        "ignore": [
+          "AIzaShort"
+        ]
+      }
+    },
+    {
+      "id": "gitlab-token",
+      "label": "GitLab token",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:glpat-[A-Za-z0-9_-]{20,})(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "glpat-Example_1234567890AB"
+        ],
+        "ignore": [
+          "glpat-example"
+        ]
+      }
+    },
+    {
+      "id": "stripe-key",
+      "label": "Stripe secret key",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,})(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "sk_test_SyntheticOnly123456789"
+        ],
+        "ignore": [
+          "pk_test_SyntheticOnly123456789"
+        ]
+      }
+    },
+    {
+      "id": "npm-token",
+      "label": "npm token",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:npm_[A-Za-z0-9]{36})(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "npm_Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1"
+        ],
+        "ignore": [
+          "npm_issue_tracker"
+        ]
+      }
+    },
+    {
+      "id": "pypi-token",
+      "label": "PyPI token",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:pypi-[A-Za-z0-9_-]{32,})(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "pypi-Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1Z1"
+        ],
+        "ignore": [
+          "pypi-package-name"
+        ]
+      }
+    },
+    {
+      "id": "sendgrid-key",
+      "label": "SendGrid API key",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:SG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43})(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "SG.A1A1A1A1A1A1A1A1A1A1A1.Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9X"
+        ],
+        "ignore": [
+          "SG.short.example"
+        ]
+      }
+    },
+    {
+      "id": "hugging-face-token",
+      "label": "Hugging Face token",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:hf_[A-Za-z0-9]{34})(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "hf_AaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAa"
+        ],
+        "ignore": [
+          "hf_model_id"
+        ]
+      }
+    },
+    {
+      "id": "labeled-cloud-key",
+      "label": "Labeled service credential",
+      "category": "secret",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:aws_secret_access_key|aws_session_token|accountkey|sharedaccesskey)[\"']?[ \\t]*(?:[:=])[ \\t]*[\"`']?(?<value>[A-Za-z0-9/+=_-]{16,})",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "AWS_SECRET_ACCESS_KEY=syntheticExample0123456789"
+        ],
+        "ignore": [
+          "AccountKey=[REDACTED]"
+        ]
+      }
+    },
+    {
+      "id": "basic-auth",
+      "label": "HTTP Basic credentials",
+      "category": "secret",
+      "expression": "\\bauthorization[ \\t]*:[ \\t]*basic[ \\t]+(?<value>[A-Za-z0-9+/]{8,}={0,2})(?![A-Za-z0-9+/=])",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "Authorization: Basic ZGVtbzpmYWtl"
+        ],
+        "ignore": [
+          "Authorization: Basic [REDACTED]"
+        ]
+      }
+    },
+    {
+      "id": "slack-webhook",
+      "label": "Slack webhook URL",
+      "category": "secret",
+      "expression": "https://hooks\\.slack(?:-gov)?\\.com/services/T[A-Z0-9]{8,}/B[A-Z0-9]{8,}/[A-Za-z0-9]{20,}(?![A-Za-z0-9])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "https://hooks.slack.com/services/T00000000/B00000000/FixtureOnly123456789000"
+        ],
+        "ignore": [
+          "https://hooks.slack.com/services/"
+        ]
+      }
+    },
+    {
+      "id": "shopify-token",
+      "label": "Shopify token",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])shp(?:at|ca|pa|ss)_[a-f0-9]{32}(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "shpat_50505050505050505050505050505050"
+        ],
+        "ignore": [
+          "shpat_demo"
+        ]
+      }
+    },
+    {
+      "id": "digitalocean-token",
+      "label": "DigitalOcean token",
+      "category": "secret",
+      "expression": "(?<![A-Za-z0-9_])(?:dop_v1_|doo_v1_|dor_v1_)[a-f0-9]{64}(?![A-Za-z0-9_])",
+      "flags": "",
+      "groups": [],
+      "source": "https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns",
+      "examples": {
+        "match": [
+          "dop_v1_5050505050505050505050505050505050505050505050505050505050505050"
+        ],
+        "ignore": [
+          "dop_v1_placeholder"
+        ]
+      }
+    },
+    {
+      "id": "one-time-code",
+      "label": "One-time verification code",
+      "category": "personal",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:otp|mã[ \\t]+otp|mã[ \\t]+xác[ \\t]+thực|one[ -]time[ -]code)[\"']?[ \\t]*(?:[:=])[ \\t]*[\"`']?(?<value>[0-9]{4,8}(?![0-9]))",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "examples": {
+        "match": [
+          "Mã xác thực: 123456"
+        ],
+        "ignore": [
+          "OTP: disabled",
+          "6-digit OTP"
+        ]
+      }
+    },
+    {
+      "id": "card-security-code",
+      "label": "Card security code",
+      "category": "financial",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:cvv2?|cvc2?|card[ _-]security[ _-]code)[\"']?[ \\t]*(?:[:=])[ \\t]*[\"`']?(?<value>[0-9]{3,4}(?![0-9]))",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "examples": {
+        "match": [
+          "CVV: 123"
+        ],
+        "ignore": [
+          "CVV: hidden",
+          "CVV: 123456"
+        ]
+      }
+    },
+    {
+      "id": "payment-card",
+      "label": "Payment card number",
+      "category": "financial",
+      "expression": "(?<![0-9])[0-9](?:[ -]?[0-9]){12,18}(?![ -]?[0-9])",
+      "flags": "",
+      "groups": [],
+      "validator": "luhn",
+      "source": "https://microsoft.github.io/presidio/supported_entities/",
+      "examples": {
+        "match": [
+          "4111 1111 1111 1111",
+          "4242424242424242"
+        ],
+        "ignore": [
+          "4111 1111 1111 1112",
+          "0000000000000000",
+          "12345678900000000000"
+        ]
+      }
+    },
+    {
+      "id": "vn-id-number",
+      "label": "Vietnamese citizen ID number (CCCD)",
+      "category": "personal",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:cccd|căn[ \\t]+cước(?:[ \\t]+công[ \\t]+dân)?|số[ \\t]+định[ \\t]+danh(?:[ \\t]+cá[ \\t]+nhân)?)[\"']?[ \\t]*(?:[:=])[ \\t]*[\"`']?(?<value>[0-9]{12}(?![0-9]))",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "examples": {
+        "match": [
+          "CCCD: 000123456789"
+        ],
+        "ignore": [
+          "CCCD: 123456789",
+          "Mã đơn: 000123456789"
+        ]
+      }
+    },
+    {
+      "id": "vn-phone",
+      "label": "Labeled Vietnamese phone number",
+      "category": "personal",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:sđt|điện[ \\t]+thoại|số[ \\t]+điện[ \\t]+thoại|phone(?:[ _-]number)?)[\"']?[ \\t]*(?:[:=])[ \\t]*[\"`']?(?<value>(?:\\+84[ .-]?|0)[35789](?:[ .-]?[0-9]){8}(?![ .-]?[0-9]))",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "examples": {
+        "match": [
+          "SĐT: +84 90 000 0000"
+        ],
+        "ignore": [
+          "0912345678",
+          "SĐT: [REDACTED]"
+        ]
+      }
+    },
+    {
+      "id": "labeled-bank-account",
+      "label": "Labeled bank account number",
+      "category": "financial",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:stk|số[ \\t]+tài[ \\t]+khoản(?:[ \\t]+ngân[ \\t]+hàng)?|bank[ _-]account(?:[ _-]number)?)[\"']?[ \\t]*(?:[:=])[ \\t]*[\"`']?(?<value>[0-9]{6,20}(?![0-9]))",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "examples": {
+        "match": [
+          "Số tài khoản: 000001234567"
+        ],
+        "ignore": [
+          "mã đơn hàng: 000001234567"
+        ]
+      }
+    },
+    {
+      "id": "labeled-email",
+      "label": "Labeled email address",
+      "category": "personal",
+      "expression": "(?<![\\p{L}\\p{N}_-])(?:e-?mail|địa[ \\t]+chỉ[ \\t]+e-?mail)[\"']?[ \\t]*(?:[:=])[ \\t]*[\"`']?(?<value>[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}(?![A-Za-z0-9.-]))",
+      "flags": "i",
+      "groups": [
+        "value"
+      ],
+      "source": "https://microsoft.github.io/presidio/supported_entities/",
+      "examples": {
+        "match": [
+          "Email: demo@example.invalid"
+        ],
+        "ignore": [
+          "demo@example.invalid",
+          "email: omitted"
+        ]
+      }
+    }
+  ],
+  "regression": [
+    {
+      "text": "Hẹn gặp cả nhóm lúc 10 giờ.",
+      "ids": []
+    },
+    {
+      "text": "Đây là pass của tôi\npassword=`DEMO_ONLY_123`",
+      "ids": [
+        "labeled-secret"
+      ]
+    },
+    {
+      "text": "password=`[REDACTED]`\nCookie: [REDACTED]",
+      "ids": []
+    },
+    {
+      "text": "Token: ghp_ABCDEFGHIJabcdefghij\nCookie: session=test",
+      "ids": [
+        "cookie",
+        "known-token"
+      ]
+    },
+    {
+      "text": "CCCD: 000123456789\nOTP: 123456",
+      "ids": [
+        "one-time-code",
+        "vn-id-number"
+      ]
+    },
+    {
+      "text": "Mã đơn: 000123456789\nXem thêm tại demo@example.invalid",
+      "ids": []
+    }
+  ]
+}
